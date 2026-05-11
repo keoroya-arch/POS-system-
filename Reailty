@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <title>POS PRO - BLUE THEME</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        :root { 
+            --primary-blue: #007bff; 
+            --dark-blue: #0056b3;
+            --white: #ffffff; 
+            --light-blue: #e3f2fd; 
+        }
+        body { font-family: 'Khmer OS Battambang', Arial, sans-serif; margin: 0; background: var(--light-blue); }
+        header { background: var(--primary-blue); color: var(--white); display: flex; align-items: center; padding: 12px 15px; font-size: 18px; font-weight: bold; position: sticky; top: 0; z-index: 1000; }
+        .back-btn { background: var(--white); border: none; color: var(--primary-blue); padding: 6px 12px; border-radius: 8px; cursor: pointer; margin-right: 12px; font-size: 14px; }
+        .container { padding: 12px; max-width: 500px; margin: auto; }
+        .card { background: var(--white); padding: 15px; border-radius: 15px; margin-bottom: 12px; box-shadow: 0 4px 10px rgba(0,123,255,0.1); }
+        .total-display { font-size: 35px; text-align: center; color: var(--primary-blue); font-weight: bold; }
+        .change-display { text-align: center; font-size: 22px; color: #004085; font-weight: bold; background: #cce5ff; padding: 10px; border-radius: 10px; margin-top: 10px; }
+        input { width: 100%; padding: 12px; margin-top: 10px; border-radius: 10px; border: 1px solid #ced4da; box-sizing: border-box; }
+        
+        /* កំណត់ពណ៌ប៊ូតុងទាំងអស់ឱ្យទៅជាពណ៌ខៀវ */
+        button { 
+            width: 100%; 
+            padding: 12px; 
+            margin-top: 10px; 
+            border-radius: 10px; 
+            border: none; 
+            font-weight: bold; 
+            cursor: pointer; 
+            background: var(--primary-blue); 
+            color: var(--white); 
+            transition: 0.3s;
+        }
+        button:hover { background: var(--dark-blue); }
+        
+        /* លុបពណ៌ចាស់ៗចេញ និងជំនួសដោយពណ៌ខៀវ */
+        .btn-blue { background: var(--primary-blue) !important; }
+        
+        #receipt-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; justify-content: center; align-items: center; }
+        .receipt-popup { background: white; width: 85%; max-width: 320px; padding: 20px; border-radius: 15px; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        .line { border-top: 1px dashed #000; margin: 10px 0; }
+        .row { display: flex; justify-content: space-between; font-size: 14px; margin: 3px 0; }
+        #reader { width: 100%; border-radius: 15px; overflow: hidden; margin-top: 10px; }
+
+        @media print { 
+            body * { visibility: hidden; } 
+            #print-area, #print-area * { visibility: visible; } 
+            #print-area { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 10px; } 
+            .no-print { display: none; } 
+        }
+    </style>
+</head>
+<body>
+
+<div id="receipt-overlay">
+    <div class="receipt-popup" id="print-area">
+        <div style="text-align:center;">
+            <h3 style="margin:0;">ហាងលក់ទំនិញទូទៅ</h3>
+            <p style="font-size: 12px; margin: 5px 0;">វិក័យប័ត្រទូទាត់ប្រាក់</p>
+            <div id="receipt-date" style="font-size:11px;"></div>
+        </div>
+        <div class="line"></div>
+        <div id="receipt-items"></div>
+        <div class="line"></div>
+        <div class="row" style="font-weight:bold; font-size:16px;"><span>សរុប៖</span><span id="r-total">0 ៛</span></div>
+        <div class="row"><span>លុយទទួល៖</span><span id="r-received">0 ៛</span></div>
+        <div class="row" style="color:var(--primary-blue);"><span>លុយអាប់៖</span><span id="r-change">0 ៛</span></div>
+        <div class="line"></div>
+        <p style="text-align:center; font-size:11px;">សូមអរគុណ និងសូមអញ្ជើញមកម្តងទៀត!</p>
+        <button class="no-print" onclick="window.print()">បោះពុម្ព (Print)</button>
+        <button class="no-print" onclick="closeReceipt()" style="background:#6c757d;">បិទ (Close)</button>
+    </div>
+</div>
+
+<header>
+    <button class="back-btn" onclick="location.reload()">❮ ថយក្រោយ</button>
+    <span style="flex-grow: 1; text-align: center;">POS SYSTEM PRO</span>
+</header>
+
+<div class="container">
+    <div class="card">
+        <div class="total-display" id="main-total">0 ៛</div>
+        <div class="change-display" id="display-change">លុយអាប់៖ 0 ៛</div>
+    </div>
+
+    <div class="card" style="border: 2px solid var(--primary-blue);">
+        <label style="font-weight: bold; color: var(--primary-blue);">💰 លុយទទួលបាន៖</label>
+        <input id="received" type="number" placeholder="បញ្ចូលលុយទទួល (៛)">
+        <button onclick="calculateManual()">🧮 គណនាលុយអាប់</button>
+    </div>
+
+    <div class="card">
+        <input id="name" placeholder="ឈ្មោះទំនិញ">
+        <input id="price" type="number" placeholder="តម្លៃ (៛)">
+        <input id="qty" type="number" value="1" placeholder="ចំនួន">
+        <button onclick="addItem()">➕ បន្ថែមទំនិញ</button>
+        <button onclick="startScan()">📦 ស្កែនបាកូដ (Scan)</button>
+    </div>
+
+    <div id="reader"></div>
+    <div class="card" id="list"><p style="text-align: center; color: #999;">មិនទាន់មានទំនិញ</p></div>
+
+    <div class="card">
+        <button onclick="payNow()">✅ បង់ប្រាក់ (លោតវិក័យប័ត្រ 3s)</button>
+        <button onclick="showHistory()">📜 មើលប្រវត្តិលក់</button>
+        <button onclick="clearCart()">🔄 សម្អាតបញ្ជី</button>
+        <button onclick="deleteHistory()">🗑️ លុបប្រវត្តិទាំងអស់</button>
+    </div>
+</div>
+
+<script>
+let items = [];
+
+function addItem() {
+    let n = document.getElementById("name").value, 
+        p = parseFloat(document.getElementById("price").value), 
+        q = parseInt(document.getElementById("qty").value);
+    
+    if (!n || !p || p <= 0) return alert("សូមបញ្ចូលឈ្មោះ និងតម្លៃ!");
+    
+    items.push({ name: n, price: p, qty: q });
+    render();
+    document.getElementById("name").value = ""; 
+    document.getElementById("price").value = "";
+    document.getElementById("qty").value = "1";
+}
+
+function calculateManual() {
+    let total = items.reduce((a, b) => a + (b.price * b.qty), 0);
+    let received = parseFloat(document.getElementById("received").value) || 0;
+    let change = received - total;
+    document.getElementById("display-change").innerText = "លុយអាប់៖ " + (change >= 0 ? change.toLocaleString() : 0) + " ៛";
+}
+
+function render() {
+    let list = document.getElementById("list"), total = 0;
+    if (items.length === 0) { 
+        list.innerHTML = `<p style="text-align: center; color: #999;">មិនទាន់មានទំនិញ</p>`; 
+        document.getElementById("main-total").innerText = "0 ៛"; 
+        return; 
+    }
+    list.innerHTML = "";
+    items.forEach(item => {
+        let subtotal = item.price * item.qty; 
+        total += subtotal;
+        list.innerHTML += `<div class="row"><span>${item.name} x${item.qty}</span><b>${subtotal.toLocaleString()} ៛</b></div>`;
+    });
+    document.getElementById("main-total").innerText = total.toLocaleString() + " ៛";
+}
+
+function payNow() {
+    if (items.length === 0) return alert("គ្មានទំនិញក្នុងបញ្ជី!");
+    let total = items.reduce((a, b) => a + (b.price * b.qty), 0);
+    let received = parseFloat(document.getElementById("received").value) || 0;
+    if (received < total) return alert("លុយទទួលមិនគ្រប់គ្រាន់!");
+
+    let change = received - total;
+    let receipts = JSON.parse(localStorage.getItem("receipts") || "[]");
+    receipts.push({ date: new Date().toLocaleString(), total: total });
+    localStorage.setItem("receipts", JSON.stringify(receipts));
+
+    document.getElementById("receipt-date").innerText = new Date().toLocaleString();
+    document.getElementById("r-total").innerText = total.toLocaleString() + " ៛";
+    document.getElementById("r-received").innerText = received.toLocaleString() + " ៛";
+    document.getElementById("r-change").innerText = change.toLocaleString() + " ៛";
+    
+    let itemHtml = ""; 
+    items.forEach(i => { 
+        itemHtml += `<div class="row"><span>${i.name} x${i.qty}</span><span>${(i.price*i.qty).toLocaleString()}៛</span></div>`; 
+    });
+    document.getElementById("receipt-items").innerHTML = itemHtml;
+    document.getElementById("receipt-overlay").style.display = "flex";
+
+    setTimeout(() => { closeReceipt(); }, 3000);
+}
+
+function closeReceipt() {
+    document.getElementById("receipt-overlay").style.display = "none";
+    items = []; 
+    document.getElementById("received").value = ""; 
+    document.getElementById("display-change").innerText = "លុយអាប់៖ 0 ៛";
+    render();
+}
+
+function showHistory() {
+    let data = JSON.parse(localStorage.getItem("receipts") || "[]");
+    if (data.length === 0) return alert("មិនទាន់មានប្រវត្តិលក់នៅឡើយទេ");
+    let grandTotal = data.reduce((a, b) => a + b.total, 0);
+    let text = "📜 ប្រវត្តិលក់សរុប៖\n";
+    data.forEach((r, i) => { text += `${i+1}. ${r.date} | ${r.total.toLocaleString()} ៛\n`; });
+    alert(text + "--------------------------\n💰 លុយសរុបក្នុងហោប៉ៅ៖ " + grandTotal.toLocaleString() + " ៛");
+}
+
+function deleteHistory() { 
+    if (confirm("តើអ្នកពិតជាចង់លុបប្រវត្តិលក់ទាំងអស់មែនទេ?")) { 
+        localStorage.removeItem("receipts"); 
+        alert("ប្រវត្តិលក់ត្រូវបានលុបអស់ហើយ!"); 
+    } 
+}
+
+function clearCart() { 
+    if (confirm("តើអ្នកចង់សម្អាតបញ្ជីទំនិញនេះមែនទេ?")) { 
+        items = []; 
+        render(); 
+        document.getElementById("display-change").innerText = "លុយអាប់៖ 0 ៛"; 
+    } 
+}
+
+function startScan() {
+    const qr = new Html5Qrcode("reader");
+    qr.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, code => { 
+        document.getElementById("name").value = "Item-" + code; 
+        qr.stop(); 
+        document.getElementById("reader").innerHTML = ""; 
+    }).catch(err => alert("កាមេរ៉ាមិនអាចដំណើរការបាន!"));
+}
+</script>
+
+</body>
+</html>
+               
